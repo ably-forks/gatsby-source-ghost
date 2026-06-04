@@ -96,6 +96,25 @@ const transformCodeinjection = (posts) => {
 };
 
 /**
+ * Ghost 6.x caps the Content API at 100 records per response, so a single
+ * `browse({limit: 'all'})` silently truncates larger blogs to the first 100.
+ * Page through `meta.pagination` and concatenate every result instead.
+ */
+const GHOST_MAX_PAGE_SIZE = 100;
+const browseAll = async (resource, options) => {
+    const all = [];
+    let page = 1;
+    let lastPage = 1;
+    do {
+        const batch = await resource.browse({...options, limit: GHOST_MAX_PAGE_SIZE, page});
+        all.push(...batch);
+        lastPage = (batch.meta && batch.meta.pagination && batch.meta.pagination.pages) || page;
+        page += 1;
+    } while (page <= lastPage);
+    return all;
+};
+
+/**
  * Create Live Ghost Nodes
  * Uses the Ghost Content API to fetch all posts, pages, tags, authors and settings
  * Creates nodes for each record, so that they are all available to Gatsby
@@ -123,15 +142,13 @@ exports.sourceNodes = ({actions}, configOptions) => {
         ...postAndPageFetchCustomOptions
     };
 
-    const fetchPosts = api.posts
-        .browse(postAndPageFetchOptions)
+    const fetchPosts = browseAll(api.posts, postAndPageFetchOptions)
         .then((posts) => {
             posts = transformCodeinjection(posts);
             posts.forEach(post => createNode(PostNode(post)));
         }).catch(ignoreNotFoundElseRethrow);
 
-    const fetchPages = api.pages
-        .browse(postAndPageFetchOptions)
+    const fetchPages = browseAll(api.pages, postAndPageFetchOptions)
         .then((pages) => {
             pages.forEach(page => createNode(PageNode(page)));
         }).catch(ignoreNotFoundElseRethrow);
@@ -141,8 +158,7 @@ exports.sourceNodes = ({actions}, configOptions) => {
         include: 'count.posts'
     };
 
-    const fetchTags = api.tags
-        .browse(tagAndAuthorFetchOptions)
+    const fetchTags = browseAll(api.tags, tagAndAuthorFetchOptions)
         .then((tags) => {
             tags.forEach((tag) => {
                 tag.postCount = tag.count.posts;
@@ -150,8 +166,7 @@ exports.sourceNodes = ({actions}, configOptions) => {
             });
         }).catch(ignoreNotFoundElseRethrow);
 
-    const fetchAuthors = api.authors
-        .browse(tagAndAuthorFetchOptions)
+    const fetchAuthors = browseAll(api.authors, tagAndAuthorFetchOptions)
         .then((authors) => {
             authors.forEach((author) => {
                 author.postCount = author.count.posts;
