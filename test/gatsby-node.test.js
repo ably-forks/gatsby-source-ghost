@@ -19,17 +19,24 @@ describe('Basic Functionality', function () {
             .then(() => {
                 createNode.callCount.should.eql(8);
 
-                const getFirstArg = call => createNode.getCall(call).args[0];
+                const nodes = createNode.getCalls().map(call => call.args[0]);
 
-                // Check Real Nodes are created
-                getFirstArg(0).should.be.a.ValidGatsbyNode('GhostPost');
-                getFirstArg(1).should.be.a.ValidGatsbyNode('GhostPage');
-                getFirstArg(2).should.be.a.ValidGatsbyNode('GhostTag');
-                getFirstArg(3).should.be.a.ValidGatsbyNode('GhostTag');
-                getFirstArg(4).should.be.a.ValidGatsbyNode('GhostAuthor');
-                getFirstArg(5).should.be.a.ValidGatsbyNode('GhostAuthor');
-                getFirstArg(6).should.be.a.ValidGatsbyNode('GhostSettings');
-                getFirstArg(7).should.be.a.ValidGatsbyNode('GhostTiers');
+                // Each node is a structurally valid Gatsby node of its own type.
+                // (Order is not asserted — node creation is async and order-independent.)
+                nodes.forEach(node => node.should.be.a.ValidGatsbyNode(node.internal.type));
+
+                const countByType = nodes.reduce((acc, node) => {
+                    acc[node.internal.type] = (acc[node.internal.type] || 0) + 1;
+                    return acc;
+                }, {});
+                countByType.should.deepEqual({
+                    GhostPost: 1,
+                    GhostPage: 1,
+                    GhostTag: 2,
+                    GhostAuthor: 2,
+                    GhostSettings: 1,
+                    GhostTiers: 1
+                });
 
                 done();
             })
